@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: new-year-kinoauk
+    runtime: node
+    plan: free
+    buildCommand: ""
+    startCommand: node server.js
+    envVars:
+      - key: ROOM_CODE
+        value: NY2027
+      - key: ADMIN_PIN
+        value: "2027"
