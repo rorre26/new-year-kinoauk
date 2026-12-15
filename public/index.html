@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#225331">
+  <title>Новогодний Киноаукцион — Holiday Zine</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;700&family=Montserrat:wght@500;600;700;800;900&family=Yeseva+One&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <!-- ====== Стартовая анимация загрузки: ёлочка, которая прогружается (~3.8 сек) ====== -->
+  <div id="tree-preloader" class="tree-preloader" role="status" aria-live="polite">
+    <div class="preloader-card">
+      <div class="preloader-tree-wrap">
+        <svg class="preloader-tree-svg" viewBox="0 0 220 260" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <!-- Ствол -->
+          <rect class="tree-part tree-trunk" x="96" y="206" width="28" height="36" rx="4" fill="#6b3e1f" stroke="#19130d" stroke-width="3"/>
+          <!-- Снег под ёлкой -->
+          <ellipse class="tree-part tree-snow" cx="110" cy="242" rx="74" ry="12" fill="#f7efe0" stroke="#19130d" stroke-width="2.5"/>
+          <!-- 4 яруса пушистой ёлки (проявляются снизу вверх) -->
+          <path class="tree-part tree-tier-1" d="M110 132 L182 212 H38 Z" fill="#1e5c35" stroke="#19130d" stroke-width="3.2" stroke-linejoin="round"/>
+          <path class="tree-part tree-tier-2" d="M110 98 L168 172 H52 Z" fill="#256d40" stroke="#19130d" stroke-width="3.2" stroke-linejoin="round"/>
+          <path class="tree-part tree-tier-3" d="M110 66 L154 132 H66 Z" fill="#2d7e4a" stroke="#19130d" stroke-width="3.2" stroke-linejoin="round"/>
+          <path class="tree-part tree-tier-4" d="M110 38 L138 92 H82 Z" fill="#358f55" stroke="#19130d" stroke-width="3.2" stroke-linejoin="round"/>
+          <!-- Гирлянда -->
+          <path class="tree-part tree-garland" d="M84 86 Q110 98 136 86 M68 126 Q110 142 152 126 M52 168 Q110 186 168 168" fill="none" stroke="#ffd95e" stroke-width="3" stroke-linecap="round" stroke-dasharray="6 7"/>
+          <!-- Шарики -->
+          <g class="tree-part tree-ornaments">
+            <circle cx="98" cy="78" r="6" fill="#e63946" stroke="#19130d" stroke-width="2"/>
+            <circle cx="124" cy="112" r="6.5" fill="#ffd95e" stroke="#19130d" stroke-width="2"/>
+            <circle cx="88" cy="122" r="6" fill="#73d2de" stroke="#19130d" stroke-width="2"/>
+            <circle cx="136" cy="156" r="7" fill="#e63946" stroke="#19130d" stroke-width="2"/>
+            <circle cx="82" cy="162" r="6.5" fill="#ffd95e" stroke="#19130d" stroke-width="2"/>
+            <circle cx="114" cy="192" r="7" fill="#fff4d6" stroke="#19130d" stroke-width="2"/>
+            <circle cx="68" cy="196" r="6" fill="#e63946" stroke="#19130d" stroke-width="2"/>
+            <circle cx="152" cy="196" r="6" fill="#73d2de" stroke="#19130d" stroke-width="2"/>
+          </g>
+          <!-- Звезда на макушке -->
+          <polygon class="tree-part tree-star" points="110,10 116,26 134,27 120,37 125,54 110,44 95,54 100,37 86,27 104,26" fill="#ffd95e" stroke="#19130d" stroke-width="2.6"/>
+        </svg>
+      </div>
+
+      <div class="preloader-title">Новогодний Киноаукцион</div>
+      <div class="preloader-status" id="preloader-status">Наряжаем новогоднюю ёлочку...</div>
+      <div class="preloader-bar-wrap">
+        <div class="preloader-bar-fill" id="preloader-bar-fill"></div>
+      </div>
+      <div class="preloader-percent" id="preloader-percent">0%</div>
+    </div>
+  </div>
+
+  <!-- Фон по мудборду -->
+  <div class="collage-backdrop" aria-hidden="true">
+    <div class="paper-grain"></div>
+
+    <div class="torn-red-corner">
+      <div class="torn-red-paper"></div>
+      <div class="masking-tape tape-top-right"></div>
+    </div>
+
+    <div class="torn-grid-corner">
+      <div class="torn-grid-paper"></div>
+      <div class="masking-tape tape-bottom-left"></div>
+    </div>
+
+    <svg class="bg-starburst" viewBox="0 0 320 320">
+      <polygon points="160,8 186,92 262,40 220,118 308,116 234,164 304,224 214,208 242,296 176,232 142,312 134,224 58,274 98,196 12,188 92,146 28,84 114,108 98,22 146,96" fill="#d4a024" opacity="0.22"/>
+    </svg>
+  </div>
+
+  <div class="film-overlay" aria-hidden="true"></div>
+  <div class="vhs-hud" aria-hidden="true">
+    <span class="vhs-rec">★ WINTER ZINE '94</span>
+    <span class="vhs-tape">MAKE A WISH • REC</span>
+  </div>
+
+  <canvas id="snow-canvas" aria-hidden="true"></canvas>
+  <canvas id="confetti-canvas" aria-hidden="true"></canvas>
+
+  <!-- Новогодняя гирлянда сверху -->
+  <div class="garland-wrap" aria-hidden="true">
+    <svg class="garland-wire" viewBox="0 0 1200 44" preserveAspectRatio="none">
+      <path d="M0,6 Q100,38 200,10 T400,12 T600,10 T800,12 T1000,10 T1200,8" fill="none" stroke="rgba(255,235,180,0.55)" stroke-width="2.2"/>
+    </svg>
+    <div class="garland-bulbs" id="garland-bulbs"></div>
+  </div>
+
+  <!-- Верхняя панель -->
+  <header class="topbar">
+    <div class="brand" id="brand-home" title="Новогодний Киноаукцион">
+      <span class="brand-icon" aria-hidden="true">🎄</span>
+      <div class="brand-text">
+        <span class="brand-title">Киноаукцион</span>
+      </div>
+    </div>
+
+    <div class="topbar-actions">
+      <span class="mode-pill" id="connection-pill" title="Режим работы">
+        <span class="pulse-dot"></span>
+        <span id="connection-label">Подключение...</span>
+      </span>
+      <button type="button" class="icon-btn" id="sound-toggle" title="Звуковые эффекты" aria-pressed="true">
+        <span id="sound-icon">🔔</span>
+        <span class="btn-label-desktop">Звук вкл</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- ====== ЭКРАН 1: ВВОД КОДА КОМНАТЫ (после загрузки ёлочки) ====== -->
+    <section id="code-gate-view" class="view hidden">
+      <div class="code-gate-card zine-panel paper-sheet">
+        <span class="card-tape tape-tl" aria-hidden="true"></span>
+        <span class="card-tape tape-tr" aria-hidden="true"></span>
+
+        <div class="cutout-headline" aria-label="Загадай кино">
+          <span class="cutout c-news r-neg3">ЗА</span>
+          <span class="cutout c-dark r-pos2">ГА</span>
+          <span class="cutout c-yellow r-neg2">ДА</span>
+          <span class="cutout c-blue r-pos3">Й</span>
+          <span class="cutout-gap"></span>
+          <span class="cutout c-red r-neg2">КИ</span>
+          <span class="cutout c-cream r-pos2">НО</span>
+          <span class="cutout-star">✦</span>
+        </div>
+
+        <h1 class="gate-title">Вход на киновечер</h1>
+        <p class="gate-desc">
+          Введите код комнаты, который назвал ведущий, и выберите <strong>5 лучших новогодних фильмов</strong> (все с рейтингом IMDb выше 7.0) для общего пула!
+        </p>
+
+        <form id="code-gate-form" class="gate-form">
+          <div class="form-group">
+            <label for="gate-code-input">Код комнаты <span class="req">*</span></label>
+            <input type="text" id="gate-code-input" maxlength="10" required placeholder="Например: NY2027" autocomplete="off" style="text-transform: uppercase; letter-spacing: 0.16em; font-weight: 800;">
+          </div>
+
+          <div class="form-group">
+            <label for="gate-author-input">Ваше имя</label>
+            <input type="text" id="gate-author-input" maxlength="32" placeholder="Как вас подписать?">
+          </div>
+
+          <button type="submit" class="btn btn-crimson btn-lg full-width">
+            <span>🎄 Войти и выбрать 5 фильмов</span>
+          </button>
+        </form>
+      </div>
+    </section>
+
+    <!-- ====== ЭКРАН 2: АКТИВНАЯ КОМНАТА ====== -->
+    <section id="room-view" class="view hidden">
+      <div class="room-banner zine-panel">
+        <span class="card-tape tape-tl" aria-hidden="true"></span>
+        <span class="card-tape tape-tr" aria-hidden="true"></span>
+
+        <div class="room-meta">
+          <div class="room-title-block">
+            <div class="cutout-headline cutout-compact" aria-label="Загадай кино">
+              <span class="cutout c-news r-neg3">ЗА</span>
+              <span class="cutout c-dark r-pos2">ГА</span>
+              <span class="cutout c-yellow r-neg2">ДА</span>
+              <span class="cutout c-blue r-pos3">Й</span>
+              <span class="cutout-gap"></span>
+              <span class="cutout c-red r-neg2">КИ</span>
+              <span class="cutout c-cream r-pos2">НО</span>
+              <span class="cutout-star">✦</span>
+            </div>
+            <div class="room-title-row">
+              <h1 id="room-title-display">Новогодний киновечер</h1>
+              <span class="online-badge hidden" id="online-badge">👥 1 онлайн</span>
+            </div>
+          </div>
+
+          <div class="room-share-row">
+            <div class="room-code-box">
+              <span class="code-label">КОД:</span>
+              <strong id="room-code-text">NY2027</strong>
+            </div>
+            <button type="button" class="btn btn-glass btn-sm" id="copy-link-btn">
+              🔗 Позвать друзей
+            </button>
+            <button type="button" class="btn btn-glass btn-sm hidden" id="share-native-btn">
+              📤 Поделиться
+            </button>
+          </div>
+        </div>
+
+        <div class="stepper" role="tablist" aria-label="Этапы киноаукциона">
+          <div class="step-item active" id="step-collect">
+            <span class="step-num">01</span>
+            <div class="step-info">
+              <span class="step-name">Выбор 5 фильмов</span>
+              <span class="step-sub" id="step-collect-sub">В пуле: 0</span>
+            </div>
+          </div>
+          <div class="step-connector" aria-hidden="true"></div>
+          <div class="step-item" id="step-draw">
+            <span class="step-num">02</span>
+            <div class="step-info">
+              <span class="step-name">Рандомайзер</span>
+              <span class="step-sub" id="step-draw-sub">Колесо фортуны</span>
+            </div>
+          </div>
+          <div class="step-connector" aria-hidden="true"></div>
+          <div class="step-item" id="step-winner">
+            <span class="step-num">★</span>
+            <div class="step-info">
+              <span class="step-name">Фильм вечера</span>
+              <span class="step-sub" id="step-winner-sub">Сюрприз</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ЭТАП 1: КАТАЛОГ ПОСТЕРОВ (ВЫБОР 5 ФИЛЬМОВ) + ОБЩИЙ ПУЛ -->
+      <section id="stage-collect" class="stage-section">
+        <!-- Баннер после отправки своих 5 фильмов -->
+        <div id="submitted-banner" class="zine-panel paper-sheet submitted-banner hidden">
+          <div class="submitted-banner-content">
+            <div>
+              <h2>🎉 Ваши 5 фильмов добавлены в общий пул!</h2>
+              <p class="muted-text">Совпадающие фильмы объединились без дублей. Ждём, пока остальные друзья выберут свои 5 фильмов и ведущий запустит рандомайзер.</p>
+            </div>
+            <button type="button" class="btn btn-glass btn-sm hidden" id="reopen-catalog-btn">
+              🎬 Листать снова
+            </button>
+          </div>
+        </div>
+
+        <!-- Свайп-слайдер из 50 фильмов (влево: Хочу посмотреть, вправо: Не хочу) -->
+        <div id="swipe-section" class="zine-panel swipe-panel">
+          <div class="swipe-head">
+            <div>
+              <h2>🎬 Листайте 50 лучших фильмов</h2>
+              <p class="muted-text">Свайп <strong>влево — Хочу посмотреть</strong>, свайп <strong>вправо — Не хочу</strong>. Как наберётся <strong>5 фильмов</strong>, они сразу уйдут в общий пул!</p>
+            </div>
+            <span class="privacy-badge" id="privacy-indicator">📖 Открытый пул</span>
+          </div>
+
+          <div id="paused-banner" class="paused-banner hidden">
+            ⏸️ Ведущий временно приостановил приём новых выборов
+          </div>
+
+          <!-- Прогресс 0 из 5 и счётчик колоды -->
+          <div class="swipe-status-bar">
+            <div class="swipe-picks-progress">
+              <strong id="swipe-picks-label">Выбрано: 0 из 5</strong>
+              <div class="dock-slots" id="swipe-slots"></div>
+            </div>
+            <div class="swipe-deck-meta">
+              <span class="count-chip" id="swipe-deck-counter">1 / 50</span>
+              <button type="button" class="btn btn-glass btn-sm" id="btn-swipe-undo" disabled title="Отменить последний свайп">
+                ↩️ Назад
+              </button>
+            </div>
+          </div>
+
+          <!-- Стопка свайп-карточек -->
+          <div class="swipe-deck-wrap">
+            <div id="swipe-deck" class="swipe-deck" aria-live="polite"></div>
+
+            <!-- Если пролистали все 50 и не набрали 5 -->
+            <div id="swipe-exhausted" class="swipe-exhausted hidden">
+              <div class="empty-icon">🎬</div>
+              <h3>Все 50 карточек пролистаны!</h3>
+              <p class="muted-text">Вы выбрали пока меньше 5 фильмов. Можно посмотреть пропущенные ещё раз.</p>
+              <button type="button" class="btn btn-gold" id="btn-reshuffle-skipped">
+                🔄 Просмотреть пропущенные ещё раз
+              </button>
+            </div>
+          </div>
+
+          <!-- Кнопки дублируют свайп: ВЛЕВО Хочу посмотреть / ВПРАВО Не хочу -->
+          <div class="swipe-controls">
+            <button type="button" class="btn btn-emerald btn-lg swipe-action-btn" id="btn-swipe-want">
+              <span>← Хочу посмотреть</span>
+            </button>
+            <button type="button" class="btn btn-crimson btn-lg swipe-action-btn" id="btn-swipe-skip">
+              <span>Не хочу →</span>
+            </button>
+          </div>
+
+          <!-- Мини-список уже выбранных (1..4) -->
+          <div id="picked-preview-wrap" class="picked-preview-wrap hidden">
+            <span class="picked-preview-label">Уже выбрано:</span>
+            <div id="picked-preview-chips" class="picked-preview-chips"></div>
+          </div>
+        </div>
+
+        <!-- Общий пул уникальных фильмов -->
+        <div class="zine-panel grid-sheet pool-panel">
+          <span class="card-tape tape-tl" aria-hidden="true"></span>
+          <div class="panel-head">
+            <h2>🍿 Общий пул вечера (без дублей)</h2>
+            <div class="pool-badges">
+              <span class="count-chip" id="movies-count-chip">0 фильмов</span>
+              <span class="count-chip" id="submitted-users-chip">Сдали: 0 чел.</span>
+            </div>
+          </div>
+
+          <div id="movies-empty" class="empty-state">
+            <div class="empty-icon">🎁</div>
+            <p>Общий пул пока пуст.<br>Свайпните влево 5 фильмов выше — они сразу попадут сюда!</p>
+          </div>
+
+          <ul id="movies-list" class="movies-grid"></ul>
+        </div>
+      </section>
+
+      <!-- ЭТАП 2: РАНДОМАЙЗЕР -->
+      <section id="stage-draw" class="stage-section hidden">
+        <div class="zine-panel draw-panel">
+          <span class="card-tape tape-tl" aria-hidden="true"></span>
+          <span class="card-tape tape-tr" aria-hidden="true"></span>
+
+          <div class="draw-header">
+            <div>
+              <h2>✦ Время случайного выбора ✦</h2>
+              <p class="muted-text" id="draw-subtitle">Все уникальные фильмы в пуле. Запускаем новогоднюю вспышку!</p>
+            </div>
+
+            <div class="draw-controls-top">
+              <div class="mode-switch" id="draw-mode-switch" role="group" aria-label="Режим анимации">
+                <button type="button" class="switch-btn active" data-mode="wheel">🎡 Колесо</button>
+                <button type="button" class="switch-btn" data-mode="gifts">🎁 Подарки</button>
+              </div>
+              <button type="button" class="btn btn-glass btn-sm hidden" id="back-to-collect-btn">
+                ← К выбору
+              </button>
+            </div>
+          </div>
+
+          <div id="wheel-stage" class="wheel-stage">
+            <div class="wheel-outer">
+              <svg class="burst-behind-wheel" viewBox="0 0 400 400" aria-hidden="true">
+                <polygon points="200,4 232,110 326,44 274,142 388,136 296,200 384,274 272,256 308,368 224,290 182,394 170,284 74,348 124,246 14,238 114,186 34,106 144,136 124,26 184,116" fill="#d4a024" stroke="#18120c" stroke-width="4"/>
+                <polygon points="200,28 226,124 304,70 262,156 360,152 280,202 354,262 258,248 286,342 218,274 184,362 174,268 92,322 134,236 42,228 126,184 58,118 152,144 136,48 186,126" fill="#c9302c" stroke="#18120c" stroke-width="3"/>
+              </svg>
+
+              <div class="wheel-pointer" id="wheel-pointer" aria-hidden="true">
+                <svg width="46" height="54" viewBox="0 0 46 54">
+                  <path d="M23 52 L6 16 A18 18 0 1 1 40 16 Z" fill="#ffd447" stroke="#18120c" stroke-width="3.2"/>
+                  <circle cx="23" cy="18" r="6" fill="#c9302c" stroke="#18120c" stroke-width="2"/>
+                </svg>
+              </div>
+              <div class="wheel-lights" id="wheel-lights" aria-hidden="true"></div>
+              <canvas id="wheel-canvas" width="540" height="540"></canvas>
+              <button type="button" class="wheel-center-btn" id="spin-wheel-btn">
+                <span class="center-star">★</span>
+                <span class="center-text">КРУТИТЬ</span>
+              </button>
+            </div>
+          </div>
+
+          <div id="gifts-stage" class="gifts-stage hidden">
+            <div class="gifts-tree-decor" aria-hidden="true">🎄 ★ 🎄</div>
+            <div class="gifts-grid" id="gifts-grid"></div>
+            <div class="gifts-action-bar">
+              <button type="button" class="btn btn-gold btn-lg" id="spin-gifts-btn">
+                🎁 Открыть случайный подарок!
+              </button>
+            </div>
+          </div>
+
+          <div class="draw-footer-bar">
+            <p id="spin-status-text" class="spin-status-text">Готовы узнать, что смотрим сегодня?</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ЭТАП 3: ПОБЕДИТЕЛЬ -->
+      <section id="stage-winner" class="stage-section hidden">
+        <div class="zine-panel winner-panel">
+          <span class="card-tape tape-tl" aria-hidden="true"></span>
+          <span class="card-tape tape-tr" aria-hidden="true"></span>
+          <div class="winner-ribbon">✦ ФИЛЬМ ВЕЧЕРА ВЫБРАН ✦</div>
+
+          <div class="winner-showcase">
+            <svg class="winner-starburst" viewBox="0 0 400 400" aria-hidden="true">
+              <polygon points="200,8 232,114 326,48 274,144 386,140 296,202 382,274 272,256 306,366 224,290 182,392 170,284 76,346 124,246 18,238 114,186 36,108 144,138 124,30 184,118" fill="#dfb038" stroke="#18120c" stroke-width="4"/>
+              <polygon points="200,32 224,126 300,74 260,158 356,154 278,204 350,262 256,248 284,338 216,274 184,358 174,268 94,320 134,236 46,228 126,184 60,120 152,146 136,52 186,128" fill="#c7322d" stroke="#18120c" stroke-width="3"/>
+            </svg>
+
+            <div class="winner-ticket">
+              <div class="ticket-ova-label" id="winner-meta-label">MAKE A WISH • WINTER EDITION</div>
+              <div class="ticket-stars">★ ✦ ★</div>
+              <h2 class="winner-movie-title" id="winner-title">Название фильма</h2>
+              <div class="winner-author-line">
+                Выбрали: <strong id="winner-author">Гости</strong>
+              </div>
+              <p class="winner-note hidden" id="winner-note"></p>
+            </div>
+          </div>
+
+          <div class="winner-actions" id="winner-host-actions">
+            <button type="button" class="btn btn-gold btn-lg" id="celebrate-more-btn">
+              🎉 Ещё звёзд!
+            </button>
+            <button type="button" class="btn btn-crimson hidden" id="reroll-remove-btn">
+              🔄 Убрать этот и перекрутить
+            </button>
+            <button type="button" class="btn btn-glass hidden" id="reroll-keep-btn">
+              🎲 Перекрутить этот же список
+            </button>
+            <button type="button" class="btn btn-glass hidden" id="winner-to-collect-btn">
+              ➕ Вернуться к пулу
+            </button>
+          </div>
+
+          <div class="history-block hidden" id="history-block">
+            <h3>📜 Прошлые победители этого вечера</h3>
+            <ul id="history-list" class="history-list"></ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- ====== ПУЛЬТ ВЕДУЩЕГО (спрятан, открывается по кнопке в самом низу) ====== -->
+      <section id="admin-panel" class="zine-panel admin-panel hidden">
+        <span class="card-tape tape-tr" aria-hidden="true"></span>
+        <div class="admin-header">
+          <div class="admin-title-wrap">
+            <span class="cutout c-dark">ADMIN</span>
+            <span class="cutout c-yellow">ПУЛЬТ ВЕДУЩЕГО</span>
+          </div>
+          <div class="admin-header-right">
+            <div class="admin-pin-pill" id="admin-pin-pill">
+              PIN: <strong id="admin-pin-value">----</strong>
+            </div>
+            <button type="button" class="btn btn-glass btn-sm hidden" id="copy-admin-link-btn">
+              🔑 Админ-ссылка
+            </button>
+            <button type="button" class="btn btn-ghost btn-sm" id="admin-logout-btn">
+              Выйти
+            </button>
+            <button type="button" class="icon-close" id="close-admin-btn" aria-label="Свернуть админку">✕</button>
+          </div>
+        </div>
+
+        <div class="admin-grid">
+          <div class="admin-box paper-sheet">
+            <h3>🎲 Управление рандомайзером</h3>
+            <div class="admin-quick-actions">
+              <button type="button" class="btn btn-crimson full-width" id="admin-spin-now-btn">
+                🎡 Запустить рандомайзер сейчас!
+              </button>
+              <div class="admin-btn-row">
+                <button type="button" class="btn btn-glass btn-sm" id="admin-toggle-pause-btn">
+                  ⏸️ Приостановить приём
+                </button>
+                <button type="button" class="btn btn-glass btn-sm" id="admin-stage-collect-btn">
+                  01 → Выбор
+                </button>
+                <button type="button" class="btn btn-glass btn-sm" id="admin-stage-draw-btn">
+                  02 → Колесо
+                </button>
+              </div>
+              <div class="admin-btn-row">
+                <button type="button" class="btn btn-gold btn-sm" id="admin-reroll-remove-btn">
+                  🔄 Убрать победителя и перекрутить
+                </button>
+                <button type="button" class="btn btn-danger btn-sm" id="reset-room-btn">
+                  🗑️ Очистить пул
+                </button>
+              </div>
+            </div>
+
+            <form id="settings-form" class="admin-settings-form">
+              <h4>⚙️ Параметры комнаты</h4>
+              <div class="admin-settings-grid">
+                <div class="form-group">
+                  <label for="setting-title">Название вечера</label>
+                  <input type="text" id="setting-title" maxlength="60">
+                </div>
+                <div class="form-group">
+                  <label for="setting-privacy">Режим интриги</label>
+                  <select id="setting-privacy">
+                    <option value="open">Открытый пул</option>
+                    <option value="hideAuthors">Скрыть авторов</option>
+                    <option value="blind">Тайный мешок</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label for="setting-draw-mode">Анимация</label>
+                  <select id="setting-draw-mode">
+                    <option value="wheel">Колесо фортуны</option>
+                    <option value="gifts">Подарки под ёлкой</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label for="setting-pin">PIN ведущего</label>
+                  <input type="text" id="setting-pin" maxlength="16">
+                </div>
+                <label class="checkbox-row admin-check">
+                  <input type="checkbox" id="setting-anyone-spin">
+                  <span>Гости тоже могут крутить</span>
+                </label>
+              </div>
+              <button type="submit" class="btn btn-gold btn-sm">💾 Сохранить настройки</button>
+            </form>
+          </div>
+
+          <div class="admin-box grid-sheet">
+            <div class="admin-mod-head">
+              <h3>🎬 Общий пул и веса (ставки)</h3>
+              <span class="count-chip" id="admin-total-weight-chip">Всего билетов: 0</span>
+            </div>
+            <p class="admin-hint">
+              Вы видите настоящие названия и авторов даже в «Тайном мешке». Повышайте вес (<code>×2</code>, <code>×3</code>), если хотите увеличить шанс фильма.
+            </p>
+
+            <form id="admin-add-movie-form" class="admin-add-row">
+              <input type="text" id="admin-add-title" maxlength="80" placeholder="Добавить свой фильм...">
+              <input type="text" id="admin-add-author" maxlength="32" placeholder="Автор">
+              <button type="submit" class="btn btn-emerald btn-sm">+ Добавить</button>
+            </form>
+
+            <div id="admin-movies-empty" class="admin-empty">Пул фильмов пока пуст</div>
+            <ul id="admin-movies-list" class="admin-movies-list"></ul>
+          </div>
+        </div>
+      </section>
+    </section>
+
+    <!-- ====== Скрытая кнопка админки в самом низу страницы ====== -->
+    <footer class="bottom-admin-footer">
+      <form id="admin-login-box" class="admin-login-box hidden">
+        <span class="admin-login-label">🔑 Вход ведущего:</span>
+        <input type="password" id="admin-pin-input" maxlength="16" placeholder="Введите PIN" autocomplete="off">
+        <button type="submit" class="btn btn-gold btn-sm">Войти</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="cancel-admin-login-btn">Отмена</button>
+      </form>
+
+      <button type="button" class="bottom-admin-btn" id="bottom-admin-btn">
+        🔑 Админка ведущего
+      </button>
+    </footer>
+  </main>
+
+  <!-- Полноэкранная анимация объявления выбранного фильма (приходит всем участникам!) -->
+  <div id="winner-reveal-overlay" class="winner-reveal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="reveal-movie-title">
+    <div class="reveal-stage">
+      <svg class="reveal-starburst" viewBox="0 0 400 400" aria-hidden="true">
+        <polygon points="200,4 232,110 326,44 274,142 388,136 296,200 384,274 272,256 308,368 224,290 182,394 170,284 74,348 124,246 14,238 114,186 34,106 144,136 124,26 184,116" fill="#ffd95e" stroke="#19130d" stroke-width="4"/>
+        <polygon points="200,28 226,124 304,70 262,156 360,152 280,202 354,262 258,248 286,342 218,274 184,362 174,268 92,322 134,236 42,228 126,184 58,118 152,144 136,48 186,126" fill="#c82b27" stroke="#19130d" stroke-width="3"/>
+      </svg>
+      <div class="reveal-card">
+        <div class="reveal-badge">✦ ФИЛЬМ НОВОГОДНЕГО ВЕЧЕРА ✦</div>
+        <div class="reveal-meta" id="reveal-movie-meta">IMDb ★ 8.0</div>
+        <h2 class="reveal-title" id="reveal-movie-title">Название фильма</h2>
+        <div class="reveal-author">Выбрали: <strong id="reveal-movie-author">Друзья</strong></div>
+        <p class="reveal-desc hidden" id="reveal-movie-desc"></p>
+        <button type="button" class="btn btn-gold btn-lg reveal-close-btn" id="reveal-close-btn">
+          🎄 Ура, смотрим!
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <script src="/catalog.js"></script>
+  <script src="/audio.js"></script>
+  <script src="/animations.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>
