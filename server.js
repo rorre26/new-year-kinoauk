@@ -8,6 +8,7 @@ const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || '0.0.0.0';
 const DEFAULT_ROOM_CODE = String(process.env.ROOM_CODE || 'NY2027').trim().toUpperCase();
 const DEFAULT_ADMIN_PIN = String(process.env.ADMIN_PIN || '2027').trim();
+const TOP_FINALISTS_LIMIT = 15;
 const PUBLIC_DIR = path.resolve(__dirname, 'public');
 const DATA_DIR = path.resolve(__dirname, 'data');
 const DATA_FILE = path.join(DATA_DIR, 'rooms.json');
@@ -43,6 +44,8 @@ function loadRooms() {
       if (room && room.updatedAt > cutoff) {
         if (!room.adminPin) room.adminPin = generatePin();
         if (!Array.isArray(room.submittedClients)) room.submittedClients = [];
+        if (!Array.isArray(room.ballots)) room.ballots = [];
+        if (!Array.isArray(room.leaderboard)) room.leaderboard = [];
         rooms.set(code, room);
       }
     }
@@ -106,10 +109,130 @@ function pickWeightedIndex(movies) {
   return 0;
 }
 
+function computeTournamentTop15(room) {
+  const ballots = Array.isArray(room.ballots) ? room.ballots : [];
+  const statsMap = new Map();
+
+  function getOrCreateEntry(item) {
+    const title = String(item.title || '').trim().slice(0, 80);
+    if (!title) return null;
+    const catalogId = String(item.catalogId || '').trim().slice(0, 40);
+    const key = catalogId || `t:${normalizeTitle(title)}`;
+    let entry = statsMap.get(key);
+    if (!entry) {
+      entry = {
+        key,
+        catalogId,
+        title,
+        year: String(item.year || '').slice(0, 10),
+        imdb: item.imdb ? Number(item.imdb) : 0,
+        genre: String(item.genre || '').slice(0, 40),
+        description: String(item.description || '').slice(0, 220),
+        likes: 0,
+        dislikes: 0,
+        pickedBy: [],
+        pickedClientIds: [],
+      };
+      statsMap.set(key, entry);
+    }
+    return entry;
+  }
+
+  for (const ballot of ballots) {
+    const author = String(ballot.author || 'Гость').trim() || 'Гость';
+    const cid = String(ballot.clientId || '');
+
+    for (const item of ballot.liked || []) {
+      const entry = getOrCreateEntry(item);
+      if (!entry) continue;
+      entry.likes += 1;
+      if (!entry.pickedBy.some((n) => n.toLowerCase() === author.toLowerCase())) {
+        entry.pickedBy.push(author);
+      }
+      if (cid && !entry.pickedClientIds.includes(cid)) {
+        entry.pickedClientIds.push(cid);
+      }
+    }
+
+    for (const item of ballot.disliked || []) {
+      const entry = getOrCreateEntry(item);
+      if (!entry) continue;
+      entry.dislikes += 1;
+    }
+  }
+
+  // В турнирную таблицу включаем фильмы, которые выбрал хотя бы 1 участник (likes >= 1)
+  const candidates = Array.from(statsMap.values())
+    .filter((e) => e.likes > 0)
+    .map((e) => ({
+      ...e,
+      score: e.likes - e.dislikes,
+    }));
+
+  // Сортировка: 1) score DESC, 2) likes DESC, 3) imdb DESC
+  candidates.sort((a, b) => {
+    if (b.score !== a.score) return b.score - a.score;
+    if (b.likes !== a.likes) return b.likes - a.likes;
+    return (b.imdb || 0) - (a.imdb || 0);
+  });
+
+  const top = candidates.slice(0, TOP_FINALISTS_LIMIT);
+  const minScore = top.length > 0 ? Math.min(...top.map((m) => m.score)) : 0;
+
+  const finalists = top.map((m, idx) => {
+    // Чем больше баллов, тем выше вес на колесе, но даже последний финалист имеет шанс (>= 1)
+    const weight = Math.max(1, Math.min(10, 1 + (m.score - minScore)));
+    return {
+      id: generateId(6),
+      catalogId: m.catalogId,
+      rank: idx + 1,
+      title: m.title,
+      year: m.year,
+      imdb: m.imdb || null,
+      genre: m.genre,
+      description: m.description,
+      likes: m.likes,
+      dislikes: m.dislikes,
+      score: m.score,
+      author: m.pickedBy.join(', ') || 'Гости',
+      pickedBy: m.pickedBy,
+      pickedClientIds: m.pickedClientIds,
+      note: '',
+      weight,
+      colorIndex: idx,
+      createdAt: Date.now(),
+    };
+  });
+
+  const totalWeight = finalists.reduce((acc, m) => acc + m.weight, 0) || 1;
+  const leaderboard = candidates.map((m, idx) => {
+    const inTop = idx < TOP_FINALISTS_LIMIT;
+    const fin = inTop ? finalists[idx] : null;
+    return {
+      rank: idx + 1,
+      catalogId: m.catalogId,
+      title: m.title,
+      year: m.year,
+      imdb: m.imdb || null,
+      likes: m.likes,
+      dislikes: m.dislikes,
+      score: m.score,
+      author: m.pickedBy.join(', ') || 'Гости',
+      inTop,
+      weight: fin ? fin.weight : 0,
+      chancePct: fin ? Math.round((fin.weight / totalWeight) * 100) : 0,
+    };
+  });
+
+  return { finalists, leaderboard };
+}
+
 function sanitizeRoomForClient(room, clientId = '', hostToken = '', adminPin = '') {
   const isHost = isRoomHost(room, hostToken, adminPin);
   const revealedTitles = room.stage !== 'collect' || room.privacyMode !== 'blind';
   const revealedAuthors = room.stage === 'winner' || room.privacyMode === 'open';
+
+  const totalWeight = room.movies.reduce((acc, m) => acc + Math.max(1, Math.min(10, Number(m.weight) || 1)), 0) || 1;
 
   const movies = room.movies.map((m, index) => {
     const pickedBy = Array.isArray(m.pickedBy) ? m.pickedBy : [m.author || 'Аноним'];
@@ -117,11 +240,13 @@ function sanitizeRoomForClient(room, clientId = '', hostToken = '', adminPin = '
     const isMine = Boolean(clientId && pickedClientIds.includes(clientId));
     const showTitle = revealedTitles || isMine;
     const showAuthor = revealedAuthors || isMine;
+    const w = Math.max(1, Math.min(10, Number(m.weight) || 1));
 
     return {
       id: m.id,
       catalogId: m.catalogId || '',
       index: index + 1,
+      rank: m.rank || index + 1,
       title: showTitle ? m.title : `Тайный фильм №${index + 1}`,
       year: m.year || '',
       imdb: m.imdb || null,
@@ -130,8 +255,12 @@ function sanitizeRoomForClient(room, clientId = '', hostToken = '', adminPin = '
       author: showAuthor ? pickedBy.join(', ') : 'Тайный гость',
       pickedBy: showAuthor ? pickedBy : [],
       pickCount: pickedBy.length,
+      likes: typeof m.likes === 'number' ? m.likes : pickedBy.length,
+      dislikes: typeof m.dislikes === 'number' ? m.dislikes : 0,
+      score: typeof m.score === 'number' ? m.score : pickedBy.length,
       note: showTitle ? (m.note || '') : '',
-      weight: Math.max(1, Math.min(10, Number(m.weight) || 1)),
+      weight: w,
+      chancePct: Math.round((w / totalWeight) * 100),
       isSecretTitle: !showTitle,
       isSecretAuthor: !showAuthor,
       isMine,
@@ -143,6 +272,7 @@ function sanitizeRoomForClient(room, clientId = '', hostToken = '', adminPin = '
   const adminMovies = isHost
     ? room.movies.map((m, index) => {
         const pickedBy = Array.isArray(m.pickedBy) ? m.pickedBy : [m.author || 'Аноним'];
+        const w = Math.max(1, Math.min(10, Number(m.weight) || 1));
         return {
           id: m.id,
           catalogId: m.catalogId || '',
@@ -151,9 +281,12 @@ function sanitizeRoomForClient(room, clientId = '', hostToken = '', adminPin = '
           year: m.year || '',
           imdb: m.imdb || null,
           author: pickedBy.join(', '),
+          likes: typeof m.likes === 'number' ? m.likes : pickedBy.length,
+          dislikes: typeof m.dislikes === 'number' ? m.dislikes : 0,
+          score: typeof m.score === 'number' ? m.score : pickedBy.length,
           pickCount: pickedBy.length,
           note: m.note || '',
-          weight: Math.max(1, Math.min(10, Number(m.weight) || 1)),
+          weight: w,
           createdAt: m.createdAt,
         };
       })
@@ -172,6 +305,7 @@ function sanitizeRoomForClient(room, clientId = '', hostToken = '', adminPin = '
         title: showWinnerDetails ? rawWinner.title : '???',
         year: showWinnerDetails ? (rawWinner.year || '') : '',
         imdb: showWinnerDetails ? (rawWinner.imdb || null) : null,
+        score: showWinnerDetails && typeof rawWinner.score === 'number' ? rawWinner.score : null,
         author: showWinnerDetails ? pickedBy.join(', ') : '???',
         note: showWinnerDetails ? (rawWinner.description || rawWinner.note || '') : '',
       };
@@ -191,13 +325,16 @@ function sanitizeRoomForClient(room, clientId = '', hostToken = '', adminPin = '
     drawMode: room.drawMode,
     allowAnyoneSpin: room.allowAnyoneSpin,
     submissionsPaused: Boolean(room.submissionsPaused),
+    tallied: Boolean(room.tallied),
     stage: room.stage,
     isHost,
     adminPin: isHost ? room.adminPin : undefined,
     onlineCount,
     submittedCount: submittedClients.length,
+    voters: submittedClients.map((s) => s.author || 'Гость'),
     hasSubmitted,
     movies,
+    leaderboard: room.tallied ? (room.leaderboard || []) : [],
     adminMovies,
     drawState: room.drawState,
     winner,
@@ -236,7 +373,7 @@ function readJsonBody(req) {
     let size = 0;
     req.on('data', (chunk) => {
       size += chunk.length;
-      if (size > 128 * 1024) {
+      if (size > 256 * 1024) {
         reject(new Error('Слишком большой запрос'));
         req.destroy();
         return;
@@ -295,7 +432,6 @@ function mergeMovieIntoPool(room, item, authorName, clientId, defaultWeight = 1)
   const catalogId = String(item.catalogId || '').trim().slice(0, 40);
   const norm = normalizeTitle(title);
 
-  // Дедупликация: совпадение по catalogId или нормализованному названию
   const existing = room.movies.find((m) => {
     if (catalogId && m.catalogId && m.catalogId === catalogId) return true;
     return normalizeTitle(m.title) === norm;
@@ -304,12 +440,8 @@ function mergeMovieIntoPool(room, item, authorName, clientId, defaultWeight = 1)
   const cleanAuthor = String(authorName || '').trim().slice(0, 32) || 'Гость';
 
   if (existing) {
-    if (!Array.isArray(existing.pickedBy)) {
-      existing.pickedBy = [existing.author || 'Гость'];
-    }
-    if (!Array.isArray(existing.pickedClientIds)) {
-      existing.pickedClientIds = existing.clientId ? [existing.clientId] : [];
-    }
+    if (!Array.isArray(existing.pickedBy)) existing.pickedBy = [existing.author || 'Гость'];
+    if (!Array.isArray(existing.pickedClientIds)) existing.pickedClientIds = existing.clientId ? [existing.clientId] : [];
     if (!existing.pickedBy.some((n) => n.toLowerCase() === cleanAuthor.toLowerCase())) {
       existing.pickedBy.push(cleanAuthor);
     }
@@ -331,6 +463,9 @@ function mergeMovieIntoPool(room, item, authorName, clientId, defaultWeight = 1)
     author: cleanAuthor,
     pickedBy: [cleanAuthor],
     pickedClientIds: clientId ? [clientId] : [],
+    likes: 1,
+    dislikes: 0,
+    score: 1,
     note: String(item.note || '').trim().slice(0, 140),
     weight: Math.max(1, Math.min(10, Number(defaultWeight) || 1)),
     clientId: clientId || '',
@@ -368,8 +503,11 @@ async function handleApi(req, res, urlObj) {
       drawMode: ['wheel', 'gifts'].includes(body.drawMode) ? body.drawMode : 'wheel',
       allowAnyoneSpin: Boolean(body.allowAnyoneSpin),
       submissionsPaused: false,
+      tallied: false,
       stage: 'collect',
       movies: [],
+      ballots: [],
+      leaderboard: [],
       submittedClients: [],
       drawState: null,
       history: [],
@@ -471,39 +609,55 @@ async function handleApi(req, res, urlObj) {
     return;
   }
 
-  // POST /api/rooms/:code/picks (отправка 5 выбранных фильмов в общий пул без дублей)
+  // POST /api/rooms/:code/picks (сохраняет 5 лайков (+1) и все дизлайки (-1) участника)
   if (req.method === 'POST' && subPath === 'picks') {
     const body = await readJsonBody(req);
     const token = String(body.hostToken || hostToken || '');
     const isHost = isRoomHost(room, token);
-    const cid = String(body.clientId || clientId || '').trim();
+    const cid = String(body.clientId || clientId || '').trim() || generateId(6);
 
     if (room.stage !== 'collect' && !isHost) {
-      return sendJson(res, 400, { error: 'Сбор фильмов уже завершён — идёт розыгрыш!' });
+      return sendJson(res, 400, { error: 'Голосование уже завершено — идёт розыгрыш!' });
     }
     if (room.submissionsPaused && !isHost) {
-      return sendJson(res, 400, { error: 'Ведущий временно приостановил приём фильмов' });
+      return sendJson(res, 400, { error: 'Ведущий временно приостановил голосование' });
     }
 
     const picks = Array.isArray(body.picks) ? body.picks : [];
+    const skipped = Array.isArray(body.skipped) ? body.skipped : [];
     const requiredCount = room.picksPerUser || 5;
     if (picks.length !== requiredCount) {
       return sendJson(res, 400, { error: `Выберите ровно ${requiredCount} фильмов` });
     }
 
     const author = String(body.author || '').trim().slice(0, 32) || 'Гость';
+
+    room.ballots = Array.isArray(room.ballots) ? room.ballots : [];
+    room.ballots = room.ballots.filter((b) => b.clientId !== cid);
+    room.ballots.push({
+      clientId: cid,
+      author,
+      liked: picks.slice(0, requiredCount),
+      disliked: skipped.slice(0, 60),
+      submittedAt: Date.now(),
+    });
+
+    room.submittedClients = Array.isArray(room.submittedClients) ? room.submittedClients : [];
+    const existingSub = room.submittedClients.find((s) => s.clientId === cid);
+    if (existingSub) {
+      existingSub.author = author;
+      existingSub.submittedAt = Date.now();
+    } else {
+      room.submittedClients.push({ clientId: cid, author, submittedAt: Date.now() });
+    }
+
+    // Обновляем предварительный список уникальных фильмов (до финального подсчёта)
     let addedCount = 0;
     let mergedCount = 0;
-
     for (const item of picks) {
       const result = mergeMovieIntoPool(room, item, author, cid, 1);
       if (result.status === 'added') addedCount++;
       if (result.status === 'merged') mergedCount++;
-    }
-
-    room.submittedClients = Array.isArray(room.submittedClients) ? room.submittedClients : [];
-    if (cid && !room.submittedClients.some((s) => s.clientId === cid)) {
-      room.submittedClients.push({ clientId: cid, author, submittedAt: Date.now() });
     }
 
     room.updatedAt = Date.now();
@@ -516,7 +670,41 @@ async function handleApi(req, res, urlObj) {
     });
   }
 
-  // POST /api/rooms/:code/movies (ручное добавление 1 фильма из админки)
+  // POST /api/rooms/:code/tally (кнопка админа: подсчёт +1 / -1, турнирная таблица и отбор Топ-15 с весами)
+  if (req.method === 'POST' && subPath === 'tally') {
+    const body = await readJsonBody(req);
+    const token = String(body.hostToken || hostToken || '');
+    if (!isRoomHost(room, token)) {
+      return sendJson(res, 403, { error: 'Подсчитывать итоги может только ведущий' });
+    }
+
+    const ballots = Array.isArray(room.ballots) ? room.ballots : [];
+    if (ballots.length === 0 && room.movies.length < 2) {
+      return sendJson(res, 400, { error: 'Пока никто не проголосовал — подождите хотя бы 1 участника' });
+    }
+
+    if (ballots.length > 0) {
+      const { finalists, leaderboard } = computeTournamentTop15(room);
+      if (finalists.length < 2) {
+        return sendJson(res, 400, { error: 'Для розыгрыша нужно минимум 2 фильма с голосами' });
+      }
+      room.movies = finalists;
+      room.leaderboard = leaderboard;
+    }
+
+    room.tallied = true;
+    room.drawState = null;
+    room.stage = 'draw';
+    room.updatedAt = Date.now();
+    scheduleSave();
+    broadcastRoom(code);
+    return sendJson(res, 200, {
+      finalistsCount: room.movies.length,
+      room: sanitizeRoomForClient(room, clientId, token),
+    });
+  }
+
+  // POST /api/rooms/:code/movies (ручное добавление из админки)
   if (req.method === 'POST' && subPath === 'movies') {
     const body = await readJsonBody(req);
     const token = String(body.hostToken || hostToken || '');
@@ -588,9 +776,8 @@ async function handleApi(req, res, urlObj) {
     if (idx === -1) {
       return sendJson(res, 404, { error: 'Фильм не найден' });
     }
-    const target = room.movies[idx];
     if (!isHost) {
-      return sendJson(res, 403, { error: 'Удалять фильмы из общего пула может только ведущий' });
+      return sendJson(res, 403, { error: 'Удалять фильмы из пула может только ведущий' });
     }
     if (room.drawState && room.drawState.winnerId === movieId && room.stage === 'draw') {
       return sendJson(res, 400, { error: 'Сейчас идёт розыгрыш этого фильма' });
@@ -649,7 +836,7 @@ async function handleApi(req, res, urlObj) {
     }
     if (body.stage === 'draw') {
       if (room.movies.length < 2) {
-        return sendJson(res, 400, { error: 'В общем пуле должно быть хотя бы 2 фильма' });
+        return sendJson(res, 400, { error: 'В пуле должно быть хотя бы 2 фильма' });
       }
       room.stage = 'draw';
       room.drawState = null;
@@ -672,7 +859,7 @@ async function handleApi(req, res, urlObj) {
       return sendJson(res, 403, { error: 'Запускать розыгрыш может только ведущий' });
     }
     if (room.movies.length < 2) {
-      return sendJson(res, 400, { error: 'В общем пуле нужно минимум 2 фильма' });
+      return sendJson(res, 400, { error: 'В пуле нужно минимум 2 фильма' });
     }
 
     const mode = ['wheel', 'gifts'].includes(body.mode) ? body.mode : room.drawMode;
@@ -756,7 +943,10 @@ async function handleApi(req, res, urlObj) {
       return sendJson(res, 403, { error: 'Сбросить комнату может только ведущий' });
     }
     room.movies = [];
+    room.ballots = [];
+    room.leaderboard = [];
     room.submittedClients = [];
+    room.tallied = false;
     room.drawState = null;
     room.submissionsPaused = false;
     room.stage = 'collect';
@@ -781,8 +971,11 @@ function ensureDefaultRoom() {
       drawMode: 'wheel',
       allowAnyoneSpin: false,
       submissionsPaused: false,
+      tallied: false,
       stage: 'collect',
       movies: [],
+      ballots: [],
+      leaderboard: [],
       submittedClients: [],
       drawState: null,
       history: [],
