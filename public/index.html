@@ -371,6 +371,28 @@
           <div class="draw-footer-bar">
             <p id="spin-status-text" class="spin-status-text">Готовы узнать, что смотрим сегодня?</p>
           </div>
+
+          <!-- Турнирная таблица Топ-15 по итогам подсчёта (+1 / -1) -->
+          <div id="leaderboard-block" class="leaderboard-block hidden">
+            <div class="leaderboard-head">
+              <h3>🏆 Турнирная таблица — Топ-15 финалистов</h3>
+              <span class="count-chip">Чем больше баллов, тем шире сектор</span>
+            </div>
+            <div class="leaderboard-table-wrap">
+              <table class="leaderboard-table">
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>Фильм</th>
+                    <th>За / Против</th>
+                    <th>Балл</th>
+                    <th>Шанс</th>
+                  </tr>
+                </thead>
+                <tbody id="leaderboard-tbody"></tbody>
+              </table>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -445,7 +467,11 @@
         <div class="admin-grid">
           <div class="admin-box paper-sheet">
             <h3>🎲 Управление рандомайзером</h3>
+            <div class="admin-voters-status" id="admin-voters-status">Проголосовало: 0 чел.</div>
             <div class="admin-quick-actions">
+              <button type="button" class="btn btn-gold full-width" id="admin-tally-btn">
+                📊 Подсчитать баллы и собрать Топ-15
+              </button>
               <button type="button" class="btn btn-crimson full-width" id="admin-spin-now-btn">
                 🎡 Запустить рандомайзер сейчас!
               </button>

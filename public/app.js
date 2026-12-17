@@ -432,6 +432,22 @@
     document.getElementById('copy-admin-link-btn').classList.toggle('hidden', !state.serverMode);
     document.getElementById('admin-logout-btn').classList.toggle('hidden', !state.serverMode);
 
+    const votersEl = document.getElementById('admin-voters-status');
+    if (votersEl) {
+      const voters = Array.isArray(room.voters) ? room.voters : [];
+      votersEl.textContent = voters.length > 0
+        ? `Проголосовало: ${voters.length} чел. (${voters.join(', ')})`
+        : 'Проголосовало: 0 чел. — ждём свайпы друзей';
+    }
+
+    const tallyBtn = document.getElementById('admin-tally-btn');
+    if (tallyBtn) {
+      tallyBtn.disabled = ((room.submittedCount || 0) === 0 && room.movies.length < 2) || state.isAnimatingSpin;
+      tallyBtn.textContent = room.tallied
+        ? '📊 Пересчитать баллы и обновить Топ-15'
+        : '📊 Подсчитать баллы и собрать Топ-15';
+    }
+
     const spinNowBtn = document.getElementById('admin-spin-now-btn');
     const isWheel = room.drawMode !== 'gifts';
     spinNowBtn.textContent = isWheel ? '🎡 Крутить колесо сейчас!' : '🎁 Открыть случайный подарок!';
@@ -841,6 +857,14 @@
       genre: m.genre,
       description: m.description,
     }));
+    const skipped = state.skippedMovies.map((m) => ({
+      catalogId: m.id,
+      title: m.title,
+      year: m.year,
+      imdb: m.imdb,
+      genre: m.genre,
+      description: m.description,
+    }));
     const author = state.authorName || 'Гость';
 
     try {
@@ -851,11 +875,10 @@
         });
         const data = await api(`/api/rooms/${state.room.code}/picks?${params.toString()}`, {
           method: 'POST',
-          body: JSON.stringify({ picks, author, clientId: state.clientId, hostToken: state.hostToken }),
+          body: JSON.stringify({ picks, skipped, author, clientId: state.clientId, hostToken: state.hostToken }),
         });
         applyRoomState(data.room);
-        const dupMsg = data.mergedCount > 0 ? ` (${data.mergedCount} совпали и не дублировались)` : '';
-        showToast(`🎉 5 фильмов отправлены в общий пул! Новых: ${data.addedCount}${dupMsg}`);
+        showToast('🎉 Ваши 5 выборов (+1) и пропуски (−1) учтены! Ждём подсчёта ведущего');
         window.ConfettiEngine?.launch(95);
         window.FestiveAudio?.playFanfare();
       } else {
@@ -1001,9 +1024,45 @@
       }
     }
 
+    renderLeaderboard(room);
+
     if (room.drawState && room.drawState.spinId && room.drawState.spinId !== state.activeSpinId) {
       startSynchronizedDrawAnimation(room);
     }
+  }
+
+  function renderLeaderboard(room) {
+    const block = document.getElementById('leaderboard-block');
+    const tbody = document.getElementById('leaderboard-tbody');
+    if (!block || !tbody) return;
+
+    const rows = Array.isArray(room.leaderboard) ? room.leaderboard : [];
+    if (rows.length === 0) {
+      block.classList.add('hidden');
+      return;
+    }
+
+    block.classList.remove('hidden');
+    tbody.innerHTML = '';
+
+    rows.slice(0, 20).forEach((r) => {
+      const tr = document.createElement('tr');
+      if (r.rank <= 3) tr.className = 'is-top-3';
+      else if (!r.inTop) tr.className = 'is-out';
+
+      const medal = r.rank === 1 ? '🥇' : r.rank === 2 ? '🥈' : r.rank === 3 ? '🥉' : String(r.rank);
+      const scoreSign = r.score > 0 ? `+${r.score}` : String(r.score);
+      const chanceText = r.inTop ? `${r.chancePct}% (×${r.weight})` : 'Вне Топ-15';
+
+      tr.innerHTML = `
+        <td class="lb-rank">${medal}</td>
+        <td><strong>${escapeHtml(r.title)}</strong>${r.year ? ` <span class="muted-text">(${escapeHtml(r.year)})</span>` : ''}</td>
+        <td class="lb-votes"><span class="lb-plus">+${r.likes}</span> / <span class="lb-minus">−${r.dislikes}</span></td>
+        <td class="lb-score">${scoreSign}</td>
+        <td class="lb-chance">${chanceText}</td>
+      `;
+      tbody.appendChild(tr);
+    });
   }
 
   function renderGiftsGrid(room) {
@@ -1289,6 +1348,33 @@
     state.adminOpen = false;
     await enterRoom(state.room.code, '', '');
     showToast('Вы вышли из режима ведущего');
+  }
+
+  async function handleAdminTally() {
+    if (!state.room || !state.room.isHost || state.isAnimatingSpin) return;
+    try {
+      if (state.serverMode) {
+        const params = new URLSearchParams({
+          clientId: state.clientId,
+          hostToken: state.hostToken || '',
+        });
+        const data = await api(`/api/rooms/${state.room.code}/tally?${params.toString()}`, {
+          method: 'POST',
+          body: JSON.stringify({ hostToken: state.hostToken }),
+        });
+        applyRoomState(data.room);
+        showToast(`🏆 Подсчёт завершён! В финал вышли ${data.finalistsCount} лучших фильмов`);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      } else {
+        state.room.stage = 'draw';
+        state.room.tallied = true;
+        LocalStore.save(state.room);
+        applyRoomState(state.room);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    } catch (err) {
+      showToast(err.message, true);
+    }
   }
 
   async function handleAdminAddMovie(e) {
@@ -1682,6 +1768,7 @@
     });
     document.getElementById('admin-logout-btn')?.addEventListener('click', handleAdminLogout);
 
+    document.getElementById('admin-tally-btn')?.addEventListener('click', handleAdminTally);
     document.getElementById('admin-spin-now-btn')?.addEventListener('click', () => {
       handleSpin(state.room?.drawMode || 'wheel');
     });

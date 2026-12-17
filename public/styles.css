@@ -2999,3 +2999,120 @@ body.has-dock .container {
 .reveal-close-btn {
   min-width: 210px;
 }
+
+
+/* ====== Турнирная таблица Топ-15 и статус голосования ====== */
+.admin-voters-status {
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #fff9e6;
+  border: 2px dashed var(--ink);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink);
+  margin-bottom: 12px;
+}
+
+.leaderboard-block {
+  margin-top: 26px;
+  padding-top: 20px;
+  border-top: 2px dashed rgba(25, 19, 13, 0.25);
+}
+
+.leaderboard-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.leaderboard-head h3 {
+  margin: 0;
+  font-family: 'Yeseva One', Georgia, serif;
+  font-weight: 400;
+  font-size: 21px;
+  color: var(--ink);
+}
+
+.leaderboard-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  background: #fffdf8;
+}
+
+.leaderboard-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.leaderboard-table th,
+.leaderboard-table td {
+  padding: 9px 10px;
+  text-align: left;
+  border-bottom: 1.5px solid rgba(25, 19, 13, 0.14);
+}
+
+.leaderboard-table th {
+  background: var(--paper-news);
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted-dark);
+}
+
+.leaderboard-table tr:last-child td {
+  border-bottom: none;
+}
+
+.leaderboard-table tr.is-top-3 {
+  background: rgba(255, 217, 94, 0.18);
+}
+
+.leaderboard-table tr.is-out {
+  opacity: 0.52;
+}
+
+.lb-rank {
+  font-family: 'IBM Plex Mono', monospace;
+  font-weight: 700;
+  width: 36px;
+}
+
+.lb-votes {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.lb-plus { color: #1d6b39; font-weight: 800; }
+.lb-minus { color: var(--red-craft); font-weight: 800; }
+
+.lb-score {
+  font-family: 'IBM Plex Mono', monospace;
+  font-weight: 900;
+  font-size: 13.5px;
+}
+
+.lb-chance {
+  font-family: 'IBM Plex Mono', monospace;
+  font-weight: 700;
+  color: var(--red-craft);
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .leaderboard-table {
+    font-size: 12px;
+  }
+
+  .leaderboard-table th,
+  .leaderboard-table td {
+    padding: 7px 6px;
+  }
+}
